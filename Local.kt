@@ -22,14 +22,7 @@ s.split(Regex("\\s+")).filter { it.isNotBlank() && it !in STOP && it !in extra }
 fun JarvisService.numByName(n0: String): String? {
 val n = n0.trim()
 if (n.isEmpty()) return null
-findNumber(n)?.let { return it }
-NAMES[n]?.forEach { a -> findNumber(a)?.let { return it } }
-if (Build.VERSION.SDK_INT >= 29) {
-val lat = try { android.icu.text.Transliterator.getInstance("Devanagari-Latin; NFD; [:Nonspacing Mark:] Remove; NFC").transliterate(n).lowercase() } catch (e: Exception) { "" }
-var c = lat
-while (c.length >= 3) { findNumber(c)?.let { return it }; c = c.dropLast(1) }
-}
-return null
+return Contacts.number(this, n, NAMES[n] ?: emptyList())
 }
 fun JarvisService.fallback(q: String): Boolean = local(q) || offline(q)
 fun JarvisService.local(q0: String): Boolean {

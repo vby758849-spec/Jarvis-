@@ -108,12 +108,16 @@ go(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
 }
 fun JarvisService.waCall(name: String, video: Boolean) {
 val mt = "vnd.android.cursor.item/vnd.com.whatsapp." + (if (video) "video" else "voip") + ".call"
+val pick = Contacts.resolve(this, name)
+if (pick is Contacts.Res.Many) { Contacts.lastMany = pick.names; noContact(name); return }
+val exact = pick is Contacts.Res.Found
+val who = (pick as? Contacts.Res.Found)?.label ?: name
 var id = -1L
 try {
-contentResolver.query(ContactsContract.Data.CONTENT_URI, arrayOf(ContactsContract.Data._ID), ContactsContract.Data.MIMETYPE + "=? AND " + ContactsContract.Data.DISPLAY_NAME + " LIKE ?", arrayOf(mt, "%" + name + "%"), null)?.use { if (it.moveToFirst()) id = it.getLong(0) }
+contentResolver.query(ContactsContract.Data.CONTENT_URI, arrayOf(ContactsContract.Data._ID), ContactsContract.Data.MIMETYPE + "=? AND " + ContactsContract.Data.DISPLAY_NAME + (if (exact) " = ?" else " LIKE ?"), arrayOf(mt, if (exact) who else "%" + name + "%"), null)?.use { if (it.moveToFirst()) id = it.getLong(0) }
 } catch (e: Exception) { JarvisService.lg("wacall error: " + e) }
-if (id < 0) { say(name + " का WhatsApp कॉन्टैक्ट नहीं मिला"); return }
-say(name + " को WhatsApp कॉल लगा रहा हूँ")
+if (id < 0) { say(who + " का WhatsApp कॉन्टैक्ट नहीं मिला"); return }
+say(who + " को WhatsApp कॉल लगा रहा हूँ")
 go(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://com.android.contacts/data/" + id), mt).setPackage("com.whatsapp"))
 }
 fun JarvisService.digits(s: String) = Regex("\\+?\\d[\\d ]{6,}\\d").find(s)?.value?.replace(" ", "")
@@ -127,8 +131,9 @@ return null
 fun JarvisService.call(s: String) {
 val name = s.replace(Regex("\\b(call|karo|kar|do|lagao|laga|ko|phone|please)\\b"), "").trim()
 val num = digits(s) ?: numByName(name)
-if (num == null) { say("$name कॉन्टैक्ट में नहीं मिला"); return }
-say("$name को कॉल लगा रहा हूँ")
+if (num == null) { noContact(name); return }
+val who = if (digits(s) == null && Contacts.lastLabel.isNotEmpty()) Contacts.lastLabel else name
+say("$who को कॉल लगा रहा हूँ")
 go(Intent(Intent.ACTION_CALL, Uri.parse("tel:$num")))
 }
 @Suppress("DEPRECATION")
@@ -145,18 +150,19 @@ else if (t.endsWith(" ko")) { name = t.removeSuffix(" ko"); body = "" }
 else { val p = t.split(" ", limit = 2); name = p[0]; body = p.getOrElse(1) { "" } }
 }
 val num = d ?: numByName(name)
-if (num == null) { say("$name कॉन्टैक्ट में नहीं मिला"); return }
+if (num == null) { noContact(name); return }
+val who = if (d == null && Contacts.lastLabel.isNotEmpty()) Contacts.lastLabel else name
 if ("whatsapp" in s) {
 val n = num.filter { it.isDigit() }
 val full = if (n.length == 10) "91$n" else n
-say("$name को भेज रहा हूँ: $body")
+say("$who को भेज रहा हूँ: $body")
 if (body.isNotEmpty()) { JarvisService.sendAt = System.currentTimeMillis(); JarvisService.lg("WA: " + name + " ko likh raha, send ka intezaar") }
 go(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$full?text=" + Uri.encode(body))))
 } else {
 try {
 val sm = if (Build.VERSION.SDK_INT >= 31) getSystemService(SmsManager::class.java) else SmsManager.getDefault()
 sm.sendMultipartTextMessage(num, null, sm.divideMessage(body), null, null)
-say("$name को मैसेज भेज दिया")
+say("$who को मैसेज भेज दिया")
 } catch (e: Exception) { say("मैसेज नहीं गया") }
 }
 }
